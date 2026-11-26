@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calculator</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #1e293b, #0f172a);
+    font-family: "Segoe UI", system-ui, sans-serif;
+  }
+  .calc {
+    width: 320px;
+    background: #111827;
+    border-radius: 24px;
+    padding: 20px;
+    box-shadow: 0 20px 50px rgba(0,0,0,.5);
+  }
+  .display {
+    background: #0b1220;
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 16px;
+    text-align: right;
+    min-height: 96px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    overflow: hidden;
+  }
+  .expr { color: #64748b; font-size: 16px; min-height: 22px; word-break: break-all; }
+  .result { color: #f8fafc; font-size: 40px; font-weight: 300; word-break: break-all; }
+  .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  button {
+    height: 62px;
+    border: none;
+    border-radius: 16px;
+    font-size: 22px;
+    cursor: pointer;
+    background: #1f2937;
+    color: #e5e7eb;
+    transition: background .15s, transform .05s;
+  }
+  button:hover { background: #374151; }
+  button:active { transform: scale(.95); }
+  .fn { background: #334155; color: #cbd5e1; }
+  .fn:hover { background: #475569; }
+  .op { background: #f59e0b; color: #fff; }
+  .op:hover { background: #fbbf24; }
+  .eq { background: #10b981; color: #fff; }
+  .eq:hover { background: #34d399; }
+  .zero { grid-column: span 2; }
+</style>
+</head>
+<body>
+<div class="calc">
+  <div class="display">
+    <div class="expr" id="expr"></div>
+    <div class="result" id="result">0</div>
+  </div>
+  <div class="keys">
+    <button class="fn" data-action="clear">AC</button>
+    <button class="fn" data-action="back">⌫</button>
+    <button class="fn" data-action="percent">%</button>
+    <button class="op" data-op="/">÷</button>
+
+    <button data-num="7">7</button>
+    <button data-num="8">8</button>
+    <button data-num="9">9</button>
+    <button class="op" data-op="*">×</button>
+
+    <button data-num="4">4</button>
+    <button data-num="5">5</button>
+    <button data-num="6">6</button>
+    <button class="op" data-op="-">−</button>
+
+    <button data-num="1">1</button>
+    <button data-num="2">2</button>
+    <button data-num="3">3</button>
+    <button class="op" data-op="+">+</button>
+
+    <button class="zero" data-num="0">0</button>
+    <button data-num=".">.</button>
+    <button class="eq" data-action="equals">=</button>
+  </div>
+</div>
+
+<script>
+  const exprEl = document.getElementById("expr");
+  const resultEl = document.getElementById("result");
+  const symbols = { "+": "+", "-": "−", "*": "×", "/": "÷" };
+
+  let tokens = [];      // e.g. ["12", "+", "3"]
+  let current = "0";    // number being typed
+  let justEvaluated = false;
+
+  function render() {
+    exprEl.textContent = tokens.map(t => symbols[t] || t).join(" ");
+    resultEl.textContent = current;
+  }
+
+  function inputNum(n) {
+    if (justEvaluated) { current = "0"; justEvaluated = false; }
+    if (n === ".") {
+      if (!current.includes(".")) current += ".";
+    } else {
+      current = current === "0" ? n : current + n;
+    }
+    render();
+  }
+
+  function inputOp(op) {
+    justEvaluated = false;
+    if (current === "" && tokens.length) {
+      tokens[tokens.length - 1] = op; // swap operator
+    } else {
+      tokens.push(current, op);
+      current = "";
+    }
+    render();
+    resultEl.textContent = preview();
+  }
+
+  // Evaluate tokens with correct precedence (× ÷ before + −), no eval()
+  function evaluate(list) {
+    const nums = [parseFloat(list[0])];
+    const ops = [];
+    for (let i = 1; i < list.length; i += 2) {
+      const op = list[i], n = parseFloat(list[i + 1]);
+      if (op === "*") nums[nums.length - 1] *= n;
+      else if (op === "/") {
+        if (n === 0) return NaN;
+        nums[nums.length - 1] /= n;
+      } else { ops.push(op); nums.push(n); }
+    }
+    let total = nums[0];
+    ops.forEach((op, i) => total = op === "+" ? total + nums[i + 1] : total - nums[i + 1]);
+    return total;
+  }
+
+  function format(n) {
+    if (!isFinite(n)) return "Error";
+    return String(parseFloat(n.toPrecision(12)));
+  }
+
+  function preview() {
+    const list = current === "" ? tokens.slice(0, -1) : [...tokens, current];
+    return list.length ? format(evaluate(list)) : "0";
+  }
+
+  function equals() {
+    if (current === "" && tokens.length) tokens.pop();
+    else tokens.push(current);
+    const result = format(evaluate(tokens));
+    exprEl.textContent = tokens.map(t => symbols[t] || t).join(" ") + " =";
+    tokens = [];
+    current = result === "Error" ? "0" : result;
+    resultEl.textContent = result;
+    justEvaluated = true;
+  }
+
+  function clearAll() { tokens = []; current = "0"; justEvaluated = false; render(); }
+
+  function back() {
+    if (justEvaluated) return clearAll();
+    current = current.length > 1 ? current.slice(0, -1) : "0";
+    render();
+  }
+
+  function percent() {
+    if (current === "") return;
+    current = format(parseFloat(current) / 100);
+    render();
+  }
+
+  document.querySelector(".keys").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.num) inputNum(b.dataset.num);
+    else if (b.dataset.op) inputOp(b.dataset.op);
+    else ({ clear: clearAll, back, percent, equals })[b.dataset.action]();
+  });
+
+  document.addEventListener("keydown", e => {
+    const k = e.key;
+    if (/^[0-9.]$/.test(k)) inputNum(k);
+    else if ("+-*/".includes(k)) inputOp(k);
+    else if (k === "Enter" || k === "=") { e.preventDefault(); equals(); }
+    else if (k === "Backspace") back();
+    else if (k === "Escape") clearAll();
+    else if (k === "%") percent();
+  });
+
+  render();
+</script>
+</body>
+</html>
