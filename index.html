@@ -2,59 +2,100 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Calculator</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
   body {
     min-height: 100vh;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(135deg, #1e293b, #0f172a);
+    background: linear-gradient(135deg, #6366f1 0%, #a855f7 45%, #ec4899 100%);
+    background-attachment: fixed;
     font-family: "Segoe UI", system-ui, sans-serif;
+    /* fast taps: no double-tap zoom, no text selection, no grey tap flash */
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
   }
   .calc {
-    width: 320px;
-    background: #111827;
-    border-radius: 24px;
-    padding: 20px;
-    box-shadow: 0 20px 50px rgba(0,0,0,.5);
+    width: 340px;
+    background: rgba(17, 24, 39, 0.85);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 28px;
+    padding: 22px;
+    box-shadow: 0 25px 60px rgba(30, 0, 60, .55);
   }
   .display {
-    background: #0b1220;
-    border-radius: 16px;
-    padding: 16px;
-    margin-bottom: 16px;
+    background: linear-gradient(160deg, #0f172a, #1e1b4b);
+    border-radius: 18px;
+    padding: 18px;
+    margin-bottom: 18px;
     text-align: right;
-    min-height: 96px;
+    min-height: 104px;
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
     overflow: hidden;
+    box-shadow: inset 0 2px 10px rgba(0,0,0,.5);
   }
-  .expr { color: #64748b; font-size: 16px; min-height: 22px; word-break: break-all; }
-  .result { color: #f8fafc; font-size: 40px; font-weight: 300; word-break: break-all; }
+  .expr { color: #a5b4fc; font-size: 16px; min-height: 22px; word-break: break-all; }
+  .result {
+    color: #f8fafc; font-size: 42px; font-weight: 300; word-break: break-all;
+    transition: color .2s;
+  }
+  .result.error { color: #f87171; }
   .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+
   button {
-    height: 62px;
+    position: relative;
+    overflow: hidden;
+    height: 64px;
     border: none;
-    border-radius: 16px;
+    border-radius: 18px;
     font-size: 22px;
+    font-weight: 500;
+    font-family: inherit;
     cursor: pointer;
+    color: #fff;
     background: #1f2937;
-    color: #e5e7eb;
-    transition: background .15s, transform .05s;
+    box-shadow: 0 4px 0 rgba(0,0,0,.35);
+    transition: transform .06s, box-shadow .06s, filter .15s;
+    touch-action: manipulation;
   }
-  button:hover { background: #374151; }
-  button:active { transform: scale(.95); }
-  .fn { background: #334155; color: #cbd5e1; }
-  .fn:hover { background: #475569; }
-  .op { background: #f59e0b; color: #fff; }
-  .op:hover { background: #fbbf24; }
-  .eq { background: #10b981; color: #fff; }
-  .eq:hover { background: #34d399; }
-  .zero { grid-column: span 2; }
+  button:hover { filter: brightness(1.15); }
+  /* .pressed is set instantly on pointerdown (and by the keyboard) */
+  button.pressed, button:active {
+    transform: translateY(3px) scale(.97);
+    box-shadow: 0 1px 0 rgba(0,0,0,.35);
+    filter: brightness(1.3);
+  }
+  button:focus { outline: none; }
+  button:focus-visible { outline: 2px solid #fde047; outline-offset: 2px; }
+
+  .num   { background: linear-gradient(145deg, #334155, #1e293b); color: #e2e8f0; }
+  .clear { background: linear-gradient(145deg, #f43f5e, #e11d48); }
+  .back  { background: linear-gradient(145deg, #a855f7, #7c3aed); }
+  .pct   { background: linear-gradient(145deg, #06b6d4, #0891b2); }
+  .op    { background: linear-gradient(145deg, #fb923c, #f97316); font-size: 26px; }
+  .op.active { background: #fff; color: #f97316; }
+  .eq    { background: linear-gradient(145deg, #34d399, #059669); font-size: 26px; }
+  .zero  { grid-column: span 2; }
+
+  /* ripple */
+  .ripple {
+    position: absolute;
+    border-radius: 50%;
+    background: rgba(255,255,255,.45);
+    transform: scale(0);
+    animation: ripple .45s ease-out forwards;
+    pointer-events: none;
+  }
+  @keyframes ripple { to { transform: scale(2.6); opacity: 0; } }
 </style>
 </head>
 <body>
@@ -64,52 +105,64 @@
     <div class="result" id="result">0</div>
   </div>
   <div class="keys">
-    <button class="fn" data-action="clear">AC</button>
-    <button class="fn" data-action="back">⌫</button>
-    <button class="fn" data-action="percent">%</button>
-    <button class="op" data-op="/">÷</button>
+    <button class="clear" data-action="clear" data-key="Escape">AC</button>
+    <button class="back" data-action="back" data-key="Backspace">⌫</button>
+    <button class="pct" data-action="percent" data-key="%">%</button>
+    <button class="op" data-op="/" data-key="/">÷</button>
 
-    <button data-num="7">7</button>
-    <button data-num="8">8</button>
-    <button data-num="9">9</button>
-    <button class="op" data-op="*">×</button>
+    <button class="num" data-num="7" data-key="7">7</button>
+    <button class="num" data-num="8" data-key="8">8</button>
+    <button class="num" data-num="9" data-key="9">9</button>
+    <button class="op" data-op="*" data-key="*">×</button>
 
-    <button data-num="4">4</button>
-    <button data-num="5">5</button>
-    <button data-num="6">6</button>
-    <button class="op" data-op="-">−</button>
+    <button class="num" data-num="4" data-key="4">4</button>
+    <button class="num" data-num="5" data-key="5">5</button>
+    <button class="num" data-num="6" data-key="6">6</button>
+    <button class="op" data-op="-" data-key="-">−</button>
 
-    <button data-num="1">1</button>
-    <button data-num="2">2</button>
-    <button data-num="3">3</button>
-    <button class="op" data-op="+">+</button>
+    <button class="num" data-num="1" data-key="1">1</button>
+    <button class="num" data-num="2" data-key="2">2</button>
+    <button class="num" data-num="3" data-key="3">3</button>
+    <button class="op" data-op="+" data-key="+">+</button>
 
-    <button class="zero" data-num="0">0</button>
-    <button data-num=".">.</button>
-    <button class="eq" data-action="equals">=</button>
+    <button class="num zero" data-num="0" data-key="0">0</button>
+    <button class="num" data-num="." data-key=".">.</button>
+    <button class="eq" data-action="equals" data-key="Enter">=</button>
   </div>
 </div>
 
 <script>
   const exprEl = document.getElementById("expr");
   const resultEl = document.getElementById("result");
+  const keysEl = document.querySelector(".keys");
   const symbols = { "+": "+", "-": "−", "*": "×", "/": "÷" };
 
   let tokens = [];      // e.g. ["12", "+", "3"]
   let current = "0";    // number being typed
   let justEvaluated = false;
 
+  function setResult(text) {
+    resultEl.textContent = text;
+    resultEl.classList.toggle("error", text === "Error");
+  }
+
+  function highlightOp(op) {
+    keysEl.querySelectorAll(".op").forEach(b => b.classList.toggle("active", b.dataset.op === op));
+  }
+
   function render() {
     exprEl.textContent = tokens.map(t => symbols[t] || t).join(" ");
-    resultEl.textContent = current;
+    setResult(current);
+    highlightOp(null);
   }
 
   function inputNum(n) {
     if (justEvaluated) { current = "0"; justEvaluated = false; }
     if (n === ".") {
+      if (current === "") current = "0";
       if (!current.includes(".")) current += ".";
     } else {
-      current = current === "0" ? n : current + n;
+      current = current === "0" || current === "" ? n : current + n;
     }
     render();
   }
@@ -123,7 +176,8 @@
       current = "";
     }
     render();
-    resultEl.textContent = preview();
+    setResult(preview());
+    highlightOp(op);
   }
 
   // Evaluate tokens with correct precedence (× ÷ before + −), no eval()
@@ -154,13 +208,15 @@
   }
 
   function equals() {
-    if (current === "" && tokens.length) tokens.pop();
+    if (!tokens.length) return;
+    if (current === "") tokens.pop();
     else tokens.push(current);
     const result = format(evaluate(tokens));
     exprEl.textContent = tokens.map(t => symbols[t] || t).join(" ") + " =";
     tokens = [];
     current = result === "Error" ? "0" : result;
-    resultEl.textContent = result;
+    setResult(result);
+    highlightOp(null);
     justEvaluated = true;
   }
 
@@ -178,22 +234,63 @@
     render();
   }
 
-  document.querySelector(".keys").addEventListener("click", e => {
-    const b = e.target.closest("button");
-    if (!b) return;
+  const actions = { clear: clearAll, back, percent, equals };
+
+  function press(b) {
     if (b.dataset.num) inputNum(b.dataset.num);
     else if (b.dataset.op) inputOp(b.dataset.op);
-    else ({ clear: clearAll, back, percent, equals })[b.dataset.action]();
+    else actions[b.dataset.action]();
+  }
+
+  function flash(b) {
+    b.classList.add("pressed");
+    setTimeout(() => b.classList.remove("pressed"), 100);
+  }
+
+  function ripple(b, x, y) {
+    const r = b.getBoundingClientRect();
+    const size = Math.max(r.width, r.height);
+    const s = document.createElement("span");
+    s.className = "ripple";
+    s.style.width = s.style.height = size + "px";
+    s.style.left = (x - r.left - size / 2) + "px";
+    s.style.top = (y - r.top - size / 2) + "px";
+    b.appendChild(s);
+    s.addEventListener("animationend", () => s.remove());
+  }
+
+  // pointerdown fires the moment a finger/mouse goes down (no wait for release,
+  // no 300ms mobile delay) - one handler for mouse, touch and pen.
+  keysEl.addEventListener("pointerdown", e => {
+    if (e.button !== 0) return;          // ignore right/middle click
+    const b = e.target.closest("button");
+    if (!b) return;
+    e.preventDefault();                   // keep focus off buttons so Enter never double-fires
+    press(b);
+    flash(b);
+    ripple(b, e.clientX, e.clientY);
+    if (navigator.vibrate) navigator.vibrate(8);
+  });
+
+  // Keyboard users tabbing to a button and pressing Space/Enter still work
+  keysEl.addEventListener("click", e => {
+    if (e.detail !== 0) return;           // real pointer clicks were already handled
+    const b = e.target.closest("button");
+    if (b) { press(b); flash(b); }
   });
 
   document.addEventListener("keydown", e => {
-    const k = e.key;
-    if (/^[0-9.]$/.test(k)) inputNum(k);
-    else if ("+-*/".includes(k)) inputOp(k);
-    else if (k === "Enter" || k === "=") { e.preventDefault(); equals(); }
-    else if (k === "Backspace") back();
-    else if (k === "Escape") clearAll();
-    else if (k === "%") percent();
+    let k = e.key;
+    if (k === "=") k = "Enter";
+    if (k === "Delete") k = "Escape";
+    if (k === "x" || k === "X") k = "*";
+    const b = keysEl.querySelector(`[data-key="${CSS.escape(k)}"]`);
+    if (!b) return;
+    if (document.activeElement && document.activeElement.tagName === "BUTTON" &&
+        (k === "Enter" || k === " ")) return; // let the focused button's click handle it
+    e.preventDefault();
+    press(b);
+    flash(b);
   });
 
   render();
